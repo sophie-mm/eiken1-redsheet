@@ -285,7 +285,7 @@
         </span>
         <div class="spacer"></div>
         <span class="status" id="status"></span>
-        <span class="note">個人学習用 ver11</span>
+        <span class="note">個人学習用 ver12</span>
       </div>
     </header>
 
@@ -737,7 +737,7 @@
       var speakingRowEl = null;
 
       function audioAvailable() {
-          return cat().key === "both" || cat().key === "goi";
+          return cat().key !== "hokyo";
         }
 
       function updateSpeakBtn() {
@@ -747,7 +747,7 @@
         if (!audioAvailable()) {
           speakBtn.disabled = true;
           linkToggle.disabled = true;
-          speakNote.textContent = "音声は最重要と語彙対策だけ";
+          speakNote.textContent = "音声は補強用以外";
         } else {
           speakBtn.disabled = false;
           linkToggle.disabled = false;
@@ -788,7 +788,8 @@
 
       function loadAudioIndex(catKey) {
         if (audioIndexes[catKey]) return Promise.resolve(audioIndexes[catKey]);
-        var name = catKey === "both" ? "saijuyo-index.json" : "goi-index.json";
+        var name = { both: "saijuyo-index.json", goi: "goi-index.json",
+                       cho: "cho-index.json", phrase: "phrase-index.json" }[catKey];
         return fetch("audio/" + name)
           .then(function (r) {
             if (!r.ok) throw new Error("index " + r.status);
