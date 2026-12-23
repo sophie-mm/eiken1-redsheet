@@ -276,13 +276,14 @@
         <button class="act primary" id="keepUnchecked">していないものだけ残す</button>
         <button class="act" id="showAll">全部戻す</button>
         <button class="act" id="speakTop" title="赤シートで隠れている一番上の語を2回読み上げます（スペースキーでも可）">🔊 一番上の語を読み上げ</button>
+        <button class="act plain" id="linkToggle" title="ONにすると、シートを離したとき・スクロールが止まったときに一番上の語を自動で読み上げます">連動 OFF</button>
         <span class="note" id="speakNote"></span>
         <span id="clearArea">
           <button class="act plain" id="clearChecks">この範囲のチェックを全部外す</button>
         </span>
         <div class="spacer"></div>
         <span class="status" id="status"></span>
-        <span class="note">個人学習用 ver2</span>
+        <span class="note">個人学習用 ver3</span>
       </div>
     </header>
 
@@ -375,6 +376,9 @@
       var sheetToggle = document.getElementById("sheetToggle");
       var speakBtn = document.getElementById("speakTop");
       var speakNote = document.getElementById("speakNote");
+      var linkToggle = document.getElementById("linkToggle");
+      var linkOn = lsGet("redsheet-v1:link") === "1";
+      var lastLinkedKey = "";
       var listWrap = document.getElementById("listWrap");
       var scroller = document.getElementById("scroller");
       var content = document.getElementById("content");
@@ -670,6 +674,12 @@
         hiddenRows = next;
       }
       scroller.addEventListener("scroll", queueUpdateHidden, { passive: true });
+      var scrollSpeakTimer = null;
+      scroller.addEventListener("scroll", function () {
+        if (!linkOn) return;
+        clearTimeout(scrollSpeakTimer);
+        scrollSpeakTimer = setTimeout(maybeSpeakLinked, 400);
+      }, { passive: true });
 
       /* drag to move (handle only) */
       var drag = null;
@@ -685,8 +695,10 @@
       });
       function endDrag() {
         if (!drag) return;
+        var kind = drag.kind;
         drag = null;
         saveSheet();
+        if (kind === "move") maybeSpeakLinked();
       }
       handleEl.addEventListener("pointerup", endDrag);
       handleEl.addEventListener("pointercancel", endDrag);
@@ -734,13 +746,35 @@
         }
 
       function updateSpeakBtn() {
+        linkToggle.textContent = linkOn ? "連動 ON" : "連動 OFF";
+        linkToggle.classList.toggle("on", linkOn);
+        linkToggle.setAttribute("aria-pressed", linkOn ? "true" : "false");
         if (!audioAvailable()) {
           speakBtn.disabled = true;
+          linkToggle.disabled = true;
           speakNote.textContent = "音声は最重要と語彙対策だけ";
         } else {
           speakBtn.disabled = false;
+          linkToggle.disabled = false;
           speakNote.textContent = sheet.on ? "" : "（押すと赤シートON）";
         }
+      }
+      linkToggle.addEventListener("click", function () {
+        linkOn = !linkOn;
+        lsSet("redsheet-v1:link", linkOn ? "1" : "0");
+        lastLinkedKey = "";
+        updateSpeakBtn();
+      });
+      function maybeSpeakLinked() {
+        if (!linkOn || !sheet.on || !audioAvailable()) return;
+        updateHidden();
+        var row = topHiddenRow();
+        if (!row) return;
+        var cb = row.querySelector('input[type="checkbox"]');
+        var key = cat().key + ":" + (cb ? cb.getAttribute("data-i") : "");
+        if (key === lastLinkedKey) return;
+        lastLinkedKey = key;
+        speakTop();
       }
 
       function topHiddenRow() {
