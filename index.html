@@ -283,7 +283,7 @@
         </span>
         <div class="spacer"></div>
         <span class="status" id="status"></span>
-        <span class="note">個人学習用 ver3</span>
+        <span class="note">個人学習用 ver4</span>
       </div>
     </header>
 
@@ -893,6 +893,10 @@
           speakNote.textContent = "シートの下に語がありません";
           return;
         }
+        speakRow(row);
+      }
+      function speakRow(row) {
+        if (!audioAvailable() || !row) return;
         var cb = row.querySelector('input[type="checkbox"]');
         var itemIdx = cb ? Number(cb.getAttribute("data-i")) : -1;
         var n = itemIdx + 1; // serial number within 最重要
@@ -954,6 +958,34 @@
           });
       }
       speakBtn.addEventListener("click", speakTop);
+      content.addEventListener("click", function (e) {
+        var en = e.target.closest ? e.target.closest(".en") : null;
+        if (!en || !audioAvailable()) return;
+        e.preventDefault();
+        speakRow(en.closest(".row"));
+      });
+      // Arrow keys: move the sheet one word down/up and speak it
+      document.addEventListener("keydown", function (e) {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        var t = e.target;
+        var tag = t && t.tagName;
+        if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" ||
+            (t && t.isContentEditable)) return;
+        if (renderedRows.length === 0) return;
+        e.preventDefault();
+        if (!sheet.on) setSheet(true);
+        updateHidden();
+        var cur = topHiddenRow();
+        var idx = cur ? renderedRows.indexOf(cur) : 0;
+        idx += e.key === "ArrowDown" ? 1 : -1;
+        idx = Math.max(0, Math.min(renderedRows.length - 1, idx));
+        var row = renderedRows[idx];
+        sheet.top = row.offsetTop - scroller.scrollTop;
+        applySheet();
+        saveSheet();
+        lastLinkedKey = "";
+        if (audioAvailable()) speakRow(row);
+      });
       document.addEventListener("keydown", function (e) {
         if (e.code !== "Space" || e.repeat) return;
         var t = e.target;
