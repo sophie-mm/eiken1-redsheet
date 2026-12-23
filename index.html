@@ -283,7 +283,7 @@
         </span>
         <div class="spacer"></div>
         <span class="status" id="status"></span>
-        <span class="note">個人学習用 ver6</span>
+        <span class="note">個人学習用 ver7</span>
       </div>
     </header>
 
@@ -702,15 +702,7 @@
       }
       handleEl.addEventListener("pointerup", endDrag);
       handleEl.addEventListener("pointercancel", endDrag);
-      handleEl.addEventListener("keydown", function (e) {
-        var step = e.shiftKey ? 48 : 12;
-        if (e.key === "ArrowUp") { sheet.top -= step; }
-        else if (e.key === "ArrowDown") { sheet.top += step; }
-        else return;
-        e.preventDefault();
-        if (!sheet.on) setSheet(true); else applySheet();
-        saveSheet();
-      });
+
 
       /* drag bottom edge to resize */
       resizeEl.addEventListener("pointerdown", function (e) {
@@ -969,7 +961,8 @@
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         var t = e.target;
         var tag = t && t.tagName;
-        if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" ||
+        if (tag === "SELECT" || tag === "TEXTAREA" ||
+            (tag === "INPUT" && t.type !== "checkbox") ||
             (t && t.isContentEditable)) return;
         if (renderedRows.length === 0) return;
         e.preventDefault();
