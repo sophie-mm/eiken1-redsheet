@@ -179,6 +179,8 @@
         transition: opacity 0.12s linear;
       }
       .row.hide-ja .ja { opacity: 0; }
+      .row.speaking { background: var(--green-tint); box-shadow: inset 4px 0 0 var(--green); }
+      .row.speaking .en { color: var(--green-deep); }
       .empty {
         padding: 48px 20px;
         text-align: center;
@@ -273,12 +275,14 @@
         <button class="act primary" id="keepChecked">チェックしたものだけ残す</button>
         <button class="act primary" id="keepUnchecked">していないものだけ残す</button>
         <button class="act" id="showAll">全部戻す</button>
+        <button class="act" id="speakTop" title="赤シートで隠れている一番上の語を2回読み上げます（スペースキーでも可）">🔊 一番上の語を読み上げ</button>
+        <span class="note" id="speakNote"></span>
         <span id="clearArea">
           <button class="act plain" id="clearChecks">この範囲のチェックを全部外す</button>
         </span>
         <div class="spacer"></div>
         <span class="status" id="status"></span>
-        <span class="note">個人学習用 ver1</span>
+        <span class="note">個人学習用 ver2</span>
       </div>
     </header>
 
@@ -369,6 +373,8 @@
       var showAllBtn = document.getElementById("showAll");
       var clearArea = document.getElementById("clearArea");
       var sheetToggle = document.getElementById("sheetToggle");
+      var speakBtn = document.getElementById("speakTop");
+      var speakNote = document.getElementById("speakNote");
       var listWrap = document.getElementById("listWrap");
       var scroller = document.getElementById("scroller");
       var content = document.getElementById("content");
@@ -399,6 +405,7 @@
           refreshBlocks();
           renderClearArea(false);
           render();
+          updateSpeakBtn();
         });
         tabsEl.appendChild(b);
       });
@@ -604,6 +611,7 @@
         sheetToggle.textContent = sheet.on ? "赤シート ON" : "赤シート OFF";
         sheetToggle.classList.toggle("on", sheet.on);
         sheetToggle.setAttribute("aria-pressed", sheet.on ? "true" : "false");
+        updateSpeakBtn();
         updateHidden();
       }
       function setSheet(on) {
@@ -708,9 +716,225 @@
 
       window.addEventListener("resize", function () { applySheet(); });
 
+
+      /* ---------- saijuyo audio (最重要 only) ---------- */
+      /* Positions in saijuyo-index.json were measured on the final CBR
+         mp3 files (silence detection after encoding), so cue points do
+         not drift. Playback uses WebAudio offset/duration (sample
+         accurate); HTMLAudio fallback waits for the seeked event. */
+      var audioIndexes = {};      // catKey -> {files:[...], words:[[n,en,fileIdx,start,end],...]}
+      var audioCtx = null;
+      var audioBufferCache = { file: "", buffer: null };
+      var speakToken = 0;
+      var speakSource = null;
+      var speakRow = null;
+
+      function audioAvailable() {
+          return cat().key === "both" || cat().key === "goi";
+        }
+
+      function updateSpeakBtn() {
+        if (!audioAvailable()) {
+          speakBtn.disabled = true;
+          speakNote.textContent = "音声は最重要と語彙対策だけ";
+        } else {
+          speakBtn.disabled = false;
+          speakNote.textContent = sheet.on ? "" : "（押すと赤シートON）";
+        }
+      }
+
+      function topHiddenRow() {
+        // first rendered row intersecting the sheet band, topmost first
+        if (!sheet.on || renderedRows.length === 0) return null;
+        var bandTop = scroller.scrollTop + sheet.top;
+        var bandBottom = bandTop + sheet.height;
+        for (var i = 0; i < renderedRows.length; i++) {
+          var r = renderedRows[i];
+          if (r.offsetTop + r.offsetHeight <= bandTop) continue;
+          if (r.offsetTop >= bandBottom) return null;
+          return r;
+        }
+        return null;
+      }
+
+      function loadAudioIndex(catKey) {
+        if (audioIndexes[catKey]) return Promise.resolve(audioIndexes[catKey]);
+        var name = catKey === "both" ? "saijuyo-index.json" : "goi-index.json";
+        return fetch("audio/" + name)
+          .then(function (r) {
+            if (!r.ok) throw new Error("index " + r.status);
+            return r.json();
+          })
+          .then(function (j) { audioIndexes[catKey] = j; return j; });
+      }
+
+      function ensureCtx() {
+        if (audioCtx) {
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          return audioCtx;
+        }
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        try { audioCtx = new AC({ sampleRate: 24000 }); }
+        catch (e) { audioCtx = new AC(); }
+        return audioCtx;
+      }
+
+      function loadBuffer(fileName) {
+        if (audioBufferCache.file === fileName && audioBufferCache.buffer) {
+          return Promise.resolve(audioBufferCache.buffer);
+        }
+        var ctx = ensureCtx();
+        var url = "audio/" + fileName;
+        return fetch(url)
+          .then(function (r) {
+            if (!r.ok) throw new Error("audio " + r.status);
+            return r.arrayBuffer();
+          })
+          .then(function (buf) { return ctx.decodeAudioData(buf); })
+          .then(function (decoded) {
+            // keep only one decoded 500-word buffer in memory
+            audioBufferCache = { file: fileName, buffer: decoded };
+            return decoded;
+          });
+      }
+
+      function clearSpeaking() {
+        if (speakRow) speakRow.classList.remove("speaking");
+        speakRow = null;
+        speakSource = null;
+      }
+
+      function stopSpeaking() {
+        speakToken++;
+        if (speakSource) {
+          try { speakSource.onended = null; speakSource.stop(); } catch (e) {}
+        }
+        clearSpeaking();
+      }
+
+      function playSegmentWebAudio(buffer, start, end, token, done) {
+        var ctx = ensureCtx();
+        var src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(ctx.destination);
+        speakSource = src;
+        var offset = Math.max(0, start - 0.05);
+        var duration = (end - start) + 0.10;
+        src.onended = function () {
+          if (token !== speakToken) return;
+          speakSource = null;
+          done();
+        };
+        src.start(0, offset, duration);
+      }
+
+      function playSegmentHtmlAudio(url, start, end, token, done) {
+        var a = new Audio(url);
+        a.preload = "auto";
+        speakSource = { stop: function () { a.pause(); }, onended: null };
+        var stopAt = end + 0.05;
+        a.addEventListener("seeked", function () {
+          if (token !== speakToken) return;
+          a.play().catch(function () { done(); });
+        }, { once: true });
+        a.addEventListener("timeupdate", function () {
+          if (a.currentTime >= stopAt) {
+            a.pause();
+            if (token === speakToken) done();
+          }
+        });
+        a.addEventListener("error", function () {
+          if (token === speakToken) done();
+        }, { once: true });
+        a.currentTime = Math.max(0, start - 0.05);
+      }
+
+      function speakTop() {
+        if (!audioAvailable()) return;
+        if (!sheet.on) setSheet(true);
+        updateHidden();
+        var row = topHiddenRow();
+        if (!row) {
+          speakNote.textContent = "シートの下に語がありません";
+          return;
+        }
+        var cb = row.querySelector('input[type="checkbox"]');
+        var itemIdx = cb ? Number(cb.getAttribute("data-i")) : -1;
+        var n = itemIdx + 1; // serial number within 最重要
+        stopSpeaking();
+        var token = speakToken;
+        speakRow = row;
+        row.classList.add("speaking");
+        speakBtn.disabled = true;
+        speakBtn.textContent = "読み込み中…";
+        loadAudioIndex(cat().key)
+          .then(function (idx) {
+            var w = idx.words[n - 1];
+            if (!w || w[0] !== n) throw new Error("word not in index");
+            var fileIdx = w[2], start = w[3], end = w[4];
+            speakNote.textContent = "No." + n + " を読み上げ中";
+            var playsLeft = 2;
+            function afterPlay() {
+              if (token !== speakToken) return;
+              playsLeft--;
+              if (playsLeft > 0) {
+                setTimeout(function () {
+                  if (token === speakToken) playOnce();
+                }, 280);
+              } else {
+                clearSpeaking();
+                speakBtn.disabled = false;
+                speakBtn.textContent = "🔊 一番上の語を読み上げ";
+                speakNote.textContent = "";
+              }
+            }
+            function playOnce() {
+              if (ensureCtx()) {
+                loadBuffer(idx.files[fileIdx].file)
+                  .then(function (buffer) {
+                    if (token !== speakToken) return;
+                    speakBtn.textContent = "🔊 一番上の語を読み上げ";
+                    playSegmentWebAudio(buffer, start, end, token, afterPlay);
+                  })
+                  .catch(function () {
+                    if (token !== speakToken) return;
+                    playSegmentHtmlAudio(
+                      "audio/" + idx.files[fileIdx].file,
+                      start, end, token, afterPlay);
+                  });
+              } else {
+                playSegmentHtmlAudio(
+                  "audio/" + idx.files[fileIdx].file,
+                  start, end, token, afterPlay);
+              }
+            }
+            playOnce();
+          })
+          .catch(function () {
+            if (token !== speakToken) return;
+            clearSpeaking();
+            speakBtn.disabled = false;
+            speakBtn.textContent = "🔊 一番上の語を読み上げ";
+            speakNote.textContent = "音声を読み込めませんでした";
+          });
+      }
+      speakBtn.addEventListener("click", speakTop);
+      document.addEventListener("keydown", function (e) {
+        if (e.code !== "Space" || e.repeat) return;
+        var t = e.target;
+        var tag = t && t.tagName;
+        if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" ||
+            tag === "BUTTON" || (t && t.isContentEditable)) return;
+        if (!audioAvailable()) return;
+        e.preventDefault();
+        speakTop();
+      });
+
       /* ---------- init ---------- */
       refreshTabs();
       refreshBlocks();
+      updateSpeakBtn();
       sheet.top = Math.round(wrapH() * sheetTopFrac);
       render();
       applySheet();
