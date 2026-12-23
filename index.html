@@ -283,7 +283,7 @@
         </span>
         <div class="spacer"></div>
         <span class="status" id="status"></span>
-        <span class="note">個人学習用 ver8</span>
+        <span class="note">個人学習用 ver9</span>
       </div>
     </header>
 
@@ -649,8 +649,8 @@
           }
           return;
         }
-        var bandTop = scroller.scrollTop + sheet.top;
-        var bandBottom = bandTop + sheet.height;
+        var bandTop = scroller.scrollTop + sheet.top + 2;
+        var bandBottom = scroller.scrollTop + sheet.top + sheet.height - 2;
         var rows = renderedRows;
         // binary search: first row whose bottom edge is below bandTop
         var lo = 0, hi = rows.length;
@@ -773,8 +773,8 @@
       function topHiddenRow() {
         // first rendered row intersecting the sheet band, topmost first
         if (!sheet.on || renderedRows.length === 0) return null;
-        var bandTop = scroller.scrollTop + sheet.top;
-        var bandBottom = bandTop + sheet.height;
+        var bandTop = scroller.scrollTop + sheet.top + 2;
+        var bandBottom = scroller.scrollTop + sheet.top + sheet.height - 2;
         for (var i = 0; i < renderedRows.length; i++) {
           var r = renderedRows[i];
           if (r.offsetTop + r.offsetHeight <= bandTop) continue;
