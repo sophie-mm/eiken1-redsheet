@@ -283,7 +283,7 @@
         </span>
         <div class="spacer"></div>
         <span class="status" id="status"></span>
-        <span class="note">個人学習用 ver7</span>
+        <span class="note">個人学習用 ver8</span>
       </div>
     </header>
 
@@ -379,6 +379,7 @@
       var linkToggle = document.getElementById("linkToggle");
       var linkOn = lsGet("redsheet-v1:link") === "1";
       var lastLinkedKey = "";
+      var lastSpokenKey = "";
       var listWrap = document.getElementById("listWrap");
       var scroller = document.getElementById("scroller");
       var content = document.getElementById("content");
@@ -764,7 +765,7 @@
         if (!row) return;
         var cb = row.querySelector('input[type="checkbox"]');
         var key = cat().key + ":" + (cb ? cb.getAttribute("data-i") : "");
-        if (key === lastLinkedKey) return;
+        if (key === lastLinkedKey || key === lastSpokenKey) return;
         lastLinkedKey = key;
         speakTop();
       }
@@ -892,6 +893,7 @@
         var cb = row.querySelector('input[type="checkbox"]');
         var itemIdx = cb ? Number(cb.getAttribute("data-i")) : -1;
         var n = itemIdx + 1; // serial number within 最重要
+        lastSpokenKey = cat().key + ":" + itemIdx;
         stopSpeaking();
         var token = speakToken;
         speakingRowEl = row;
@@ -982,7 +984,6 @@
         }
         applySheet();
         saveSheet();
-        lastLinkedKey = "";
         if (audioAvailable()) speakRow(row);
       });
       document.addEventListener("keydown", function (e) {
