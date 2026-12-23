@@ -283,7 +283,7 @@
         </span>
         <div class="spacer"></div>
         <span class="status" id="status"></span>
-        <span class="note">個人学習用 ver5</span>
+        <span class="note">個人学習用 ver6</span>
       </div>
     </header>
 
@@ -980,7 +980,13 @@
         idx += e.key === "ArrowDown" ? 1 : -1;
         idx = Math.max(0, Math.min(renderedRows.length - 1, idx));
         var row = renderedRows[idx];
-        sheet.top = row.offsetTop - scroller.scrollTop;
+        // Keep the sheet fixed and scroll the list so the row top
+        // aligns exactly with the sheet top edge (no drift).
+        scroller.scrollTop = row.offsetTop - sheet.top;
+        if (Math.abs((row.offsetTop - scroller.scrollTop) - sheet.top) > 0.5) {
+          // near list end/start: scroll clamped, move sheet instead
+          sheet.top = row.offsetTop - scroller.scrollTop;
+        }
         applySheet();
         saveSheet();
         lastLinkedKey = "";
