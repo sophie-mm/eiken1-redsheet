@@ -259,10 +259,65 @@
         .act { padding: 6px 10px; font-size: 13.5px; }
         .handle { right: 8px; }
       }
+
+      .mobile-bar { display: none; }
+      .settings-panel { display: contents; }
+      .move-btns { display: none; }
+      .row.hide-ja.peek .ja { opacity: 1; }
+      @media (max-width: 640px) {
+        .toolbar { padding: 6px 10px; position: relative; z-index: 20; }
+        .mobile-bar { display: flex; align-items: center; gap: 8px; }
+        .mobile-settings {
+          flex: 1; min-height: 36px; text-align: left;
+          padding: 5px 12px; border-radius: 999px;
+          border: 1.5px solid var(--btn-line); background: var(--btn);
+          color: var(--ink); font-size: 14.5px; font-weight: 700;
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .mobile-settings .gear { color: var(--green-deep); font-size: 16px; margin-right: 4px; }
+        #sheetToggleM { min-height: 36px; padding: 5px 12px; font-size: 14px; }
+        .settings-panel { display: none; }
+        body.settings-open .settings-panel {
+          display: flex; flex-direction: column; gap: 8px;
+          position: absolute; top: 100%; left: 0; right: 0;
+          background: var(--bar); border-bottom: 1px solid var(--line);
+          padding: 10px; box-shadow: 0 8px 20px var(--shadow);
+          max-height: 82dvh; overflow-y: auto;
+        }
+        #speakTop { min-width: 0; }
+        #speakNote { min-width: 0; }
+        .row {
+          grid-template-columns: 30px 1fr;
+          grid-template-areas: "cb en" "no ja";
+          column-gap: 8px; row-gap: 1px;
+          min-height: 0; padding: 6px 48px 6px 8px;
+          align-items: center;
+        }
+        .row input[type="checkbox"] { grid-area: cb; width: 20px; height: 20px; }
+        .no { grid-area: no; font-size: 11px; text-align: center; }
+        .en { grid-area: en; font-size: 16px; }
+        .ja { grid-area: ja; font-size: 13.5px; line-height: 1.4; }
+        .handle { right: 6px; width: 36px; padding: 14px 0; font-size: 13px; }
+        .move-btns {
+          display: flex; flex-direction: column; gap: 8px;
+          position: absolute; right: 10px; bottom: 14px; z-index: 6;
+        }
+        .move-btns button {
+          width: 48px; height: 48px; border-radius: 50%;
+          border: 1.5px solid var(--green); background: var(--btn);
+          color: var(--green-deep); font-size: 18px; font-weight: 700;
+          box-shadow: 0 2px 8px var(--shadow);
+        }
+      }
     </style>
   </head>
   <body>
     <header class="toolbar">
+      <div class="mobile-bar">
+        <button class="mobile-settings" id="mobileSettings" aria-expanded="false"><span class="gear">⚙</span><span id="mobileLabel"></span> ▾</button>
+        <button class="sheet-toggle" id="sheetToggleM" aria-pressed="true">赤シート ON</button>
+      </div>
+      <div class="settings-panel" id="settingsPanel">
       <div class="trow">
         <nav class="tabs" id="tabs" aria-label="カテゴリ"></nav>
         <div class="block-wrap">
@@ -285,13 +340,18 @@
         </span>
         <div class="spacer"></div>
         <span class="status" id="status"></span>
-        <span class="note">個人学習用 ver13</span>
+        <span class="note">個人学習用 ver14</span>
+      </div>
       </div>
     </header>
 
     <div class="list-wrap" id="listWrap">
       <div class="scroller" id="scroller">
         <div class="content" id="content"></div>
+      </div>
+      <div class="move-btns">
+        <button id="moveUp" aria-label="1語上へ">▲</button>
+        <button id="moveDown" aria-label="1語下へ">▼</button>
       </div>
       <div class="sheet" id="sheet">
         <div class="handle" id="handle" tabindex="0" role="slider" aria-label="シートを動かす（上下キーでも動きます）">シートを動かす</div>
@@ -355,7 +415,7 @@
       var renderToken = 0;
       var hiddenRows = new Set();
 
-      var sheet = { on: false, top: 220, height: 162 };
+      var sheet = { on: true, top: 220, height: 162 };
       var sheetTopFrac = 0.36;
       (function loadSheet() {
         var raw = lsGet(LS_SHEET);
@@ -376,6 +436,20 @@
       var showAllBtn = document.getElementById("showAll");
       var clearArea = document.getElementById("clearArea");
       var sheetToggle = document.getElementById("sheetToggle");
+      var sheetToggleM = document.getElementById("sheetToggleM");
+      var mobileSettingsBtn = document.getElementById("mobileSettings");
+      var mobileLabel = document.getElementById("mobileLabel");
+      function closeSettings() {
+        document.body.classList.remove("settings-open");
+        mobileSettingsBtn.setAttribute("aria-expanded", "false");
+      }
+      mobileSettingsBtn.addEventListener("click", function () {
+        var open = document.body.classList.toggle("settings-open");
+        mobileSettingsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      function updateMobileLabel() {
+        mobileLabel.textContent = cat().label + " " + blockRangeLabel();
+      }
       var speakBtn = document.getElementById("speakTop");
       var speakNote = document.getElementById("speakNote");
       var linkToggle = document.getElementById("linkToggle");
@@ -407,7 +481,8 @@
           catIdx = i;
           lsSet(LS_CAT, c.key);
           mode = "all";
-          setSheet(false);
+          setSheet(true);
+          closeSettings();
           refreshTabs();
           refreshBlocks();
           renderClearArea(false);
@@ -438,7 +513,8 @@
         blockByCat[cat().key] = Number(blockSelect.value);
         saveBlocks();
         mode = "all";
-        setSheet(false);
+        setSheet(true);
+        closeSettings();
         renderClearArea(false);
         render();
       });
@@ -618,6 +694,10 @@
         sheetToggle.textContent = sheet.on ? "赤シート ON" : "赤シート OFF";
         sheetToggle.classList.toggle("on", sheet.on);
         sheetToggle.setAttribute("aria-pressed", sheet.on ? "true" : "false");
+        sheetToggleM.textContent = sheet.on ? "赤シート ON" : "赤シート OFF";
+        sheetToggleM.classList.toggle("on", sheet.on);
+        sheetToggleM.setAttribute("aria-pressed", sheet.on ? "true" : "false");
+        updateMobileLabel();
         updateSpeakBtn();
         updateHidden();
       }
@@ -633,6 +713,7 @@
         }));
       }
       sheetToggle.addEventListener("click", function () { setSheet(!sheet.on); });
+      sheetToggleM.addEventListener("click", function () { setSheet(!sheet.on); });
 
       var hideQueued = false;
       function queueUpdateHidden() {
@@ -956,6 +1037,15 @@
       }
       speakBtn.addEventListener("click", speakTop);
       content.addEventListener("click", function (e) {
+        var ja = e.target.closest ? e.target.closest(".ja") : null;
+        if (ja) {
+          var prow = ja.closest(".row");
+          if (prow && prow.classList.contains("hide-ja")) {
+            prow.classList.add("peek");
+            setTimeout(function () { prow.classList.remove("peek"); }, 1400);
+          }
+          return;
+        }
         var en = e.target.closest ? e.target.closest(".en") : null;
         if (!en || !audioAvailable()) return;
         e.preventDefault();
@@ -971,11 +1061,15 @@
             (t && t.isContentEditable)) return;
         if (renderedRows.length === 0) return;
         e.preventDefault();
+        moveOne(e.key === "ArrowDown" ? 1 : -1);
+      });
+      function moveOne(dir) {
+        if (renderedRows.length === 0) return;
         if (!sheet.on) setSheet(true);
         updateHidden();
         var cur = topHiddenRow();
         var idx = cur ? renderedRows.indexOf(cur) : 0;
-        idx += e.key === "ArrowDown" ? 1 : -1;
+        idx += dir;
         idx = Math.max(0, Math.min(renderedRows.length - 1, idx));
         var row = renderedRows[idx];
         // Keep the sheet fixed and scroll the list so the row top
@@ -988,7 +1082,9 @@
         applySheet();
         saveSheet();
         if (audioAvailable()) speakRow(row);
-      });
+      }
+      document.getElementById("moveDown").addEventListener("click", function () { moveOne(1); });
+      document.getElementById("moveUp").addEventListener("click", function () { moveOne(-1); });
       document.addEventListener("keydown", function (e) {
         if (e.code !== "Space" || e.repeat) return;
         var t = e.target;
