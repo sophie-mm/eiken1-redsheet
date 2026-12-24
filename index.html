@@ -285,7 +285,7 @@
         </span>
         <div class="spacer"></div>
         <span class="status" id="status"></span>
-        <span class="note">個人学習用 ver12</span>
+        <span class="note">個人学習用 ver13</span>
       </div>
     </header>
 
@@ -737,7 +737,7 @@
       var speakingRowEl = null;
 
       function audioAvailable() {
-          return cat().key !== "hokyo";
+          return true;
         }
 
       function updateSpeakBtn() {
@@ -747,7 +747,7 @@
         if (!audioAvailable()) {
           speakBtn.disabled = true;
           linkToggle.disabled = true;
-          speakNote.textContent = "音声は補強用以外";
+          speakNote.textContent = "";
         } else {
           speakBtn.disabled = false;
           linkToggle.disabled = false;
@@ -789,7 +789,7 @@
       function loadAudioIndex(catKey) {
         if (audioIndexes[catKey]) return Promise.resolve(audioIndexes[catKey]);
         var name = { both: "saijuyo-index.json", goi: "goi-index.json",
-                       cho: "cho-index.json", phrase: "phrase-index.json" }[catKey];
+                       cho: "cho-index.json", phrase: "phrase-index.json", hokyo: "hokyo-index.json" }[catKey];
         return fetch("audio/" + name)
           .then(function (r) {
             if (!r.ok) throw new Error("index " + r.status);
